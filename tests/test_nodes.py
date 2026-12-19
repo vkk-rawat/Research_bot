@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from app.core.models import CompletionAssessment, PlanDraft, PlanStep, StepStatus, ToolResult, ToolSelection
 from app.graph.nodes.evaluator import evaluator_node
 from app.graph.nodes.planner import planner_node
@@ -41,6 +43,36 @@ def test_tool_selector_uses_llm_selection(settings) -> None:
     result = tool_selector_node(state, runtime)
     assert result["selected_tool"] == "database"
     assert result["selected_tool_input"] == "langgraph"
+
+
+@pytest.mark.parametrize(
+    ("query", "tool_hint", "expected_input"),
+    [
+        (
+            "Build a production-ready LangGraph research assistant",
+            "web_search",
+            "Build a production-ready LangGraph research assistant",
+        ),
+        ("Estimate 12 * (3 + 4) hours of compute", "database", "Estimate 12 * (3 + 4) hours of compute"),
+    ],
+)
+def test_tool_selector_gives_hinted_tool_a_matching_input(
+    settings, query: str, tool_hint: str, expected_input: str
+) -> None:
+    runtime = build_test_runtime(
+        settings=settings,
+        llm=FakeLLM(),
+        tools=[
+            StaticTool("web_search", {"provider": "mock", "hits": []}),
+            StaticTool("database", {"matches": []}),
+            StaticTool("calculator", {"result": 1, "expression": "1"}),
+        ],
+    )
+    state = create_initial_state(query=query, max_retries=settings.max_retries)
+    state["plan"] = [PlanStep(id="step_1", description="Work on this step.", tool_hint=tool_hint)]
+    result = tool_selector_node(state, runtime)
+    assert result["selected_tool"] == tool_hint
+    assert result["selected_tool_input"] == expected_input
 
 
 def test_evaluator_appends_follow_up_step(settings) -> None:

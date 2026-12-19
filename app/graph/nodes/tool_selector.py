@@ -61,9 +61,12 @@ def tool_selector_node(state: ResearchState, runtime: AgentRuntime) -> dict:
         selection = _heuristic_selection(state["query"], current_step)
 
     if current_step.tool_hint in runtime.tool_registry.names():
+        # The hint picks the tool. Keep the selection's input only if it was chosen for that same tool:
+        # a calculator expression is the wrong input for web_search or database.
+        tool_input = selection.tool_input if selection.tool_name == current_step.tool_hint else state["query"]
         selection = ToolSelection(
             tool_name=current_step.tool_hint,  # type: ignore[arg-type]
-            tool_input=selection.tool_input or state["query"],
+            tool_input=tool_input or state["query"],
             rationale="The plan included an explicit tool hint for this step.",
         )
 
