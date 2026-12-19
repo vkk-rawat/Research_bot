@@ -57,4 +57,10 @@ def build_graph(runtime: AgentRuntime):
         },
     )
     workflow.add_edge("final_node", END)
-    return workflow.compile()
+    # The longest run the settings allow: every plan step fails max_retries times (5 supersteps each: select, execute,
+    # evaluate, retry, replan) and then succeeds (3), except the last, whose final failure ends the run at retry (4).
+    # With planner and final that is steps * (5 * retries + 3) + 3 supersteps (81 by default, past LangGraph's default
+    # limit of 25), and a run completes only if the limit exceeds its length. The planner makes at least one step.
+    steps = max(runtime.settings.max_plan_steps, 1)
+    retries = max(runtime.settings.max_retries, 0)
+    return workflow.compile().with_config(recursion_limit=steps * (5 * retries + 3) + 4)
