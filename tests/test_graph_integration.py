@@ -3,6 +3,7 @@ from __future__ import annotations
 from app.core.models import CompletionAssessment, PlanDraft, ToolSelection
 from app.graph.builder import build_graph
 from app.graph.state import create_initial_state
+from app.tools.calculator import CalculatorTool
 from tests.conftest import FakeLLM, FlakyTool, StaticTool, build_test_runtime
 
 
@@ -126,4 +127,22 @@ def test_graph_appends_follow_up_step_when_needed(settings) -> None:
     assert len(final_state["plan"]) == 2
     assert final_state["plan"][-1].description == "Validate the computed answer with a web search."
     assert final_state["final_answer"].startswith("Follow-up answer.")
+
+
+def test_graph_passes_function_calls_to_the_calculator(settings) -> None:
+    llm = FakeLLM(plans=[[PlanDraft(description="Calculate the requested value.", tool_hint="calculator")]])
+    runtime = build_test_runtime(
+        settings=settings,
+        llm=llm,
+        tools=[
+            StaticTool("web_search", {"provider": "mock", "hits": []}),
+            StaticTool("database", {"matches": []}),
+            CalculatorTool(),
+        ],
+    )
+    graph = build_graph(runtime)
+    state = create_initial_state(query="What is sqrt(16) + 2^3?", max_retries=settings.max_retries)
+    final_state = graph.invoke(state)
+    assert final_state["tool_results"][0].tool_input == "sqrt(16) + 2^3"
+    assert final_state["tool_results"][0].output["result"] == 12.0
 

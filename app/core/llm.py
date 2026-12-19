@@ -17,6 +17,7 @@ from app.core.models import (
     ToolResult,
     ToolSelection,
 )
+from app.tools.calculator import ALLOWED_FUNCTIONS
 
 
 def _limit_steps(steps: Sequence[PlanDraft], max_steps: int) -> List[PlanDraft]:
@@ -306,9 +307,15 @@ class LangChainResearchLLM(ResearchLLM):
         return response.answer
 
 
+# Runs of numbers, operators and parentheses. A calculator function name joins a run only when "(" directly
+# follows it, so "sqrt(16)" stays whole while "round trip" or "keep a log (3 * 8)" stay prose.
+_FUNCTION_NAMES = "|".join(map(re.escape, ALLOWED_FUNCTIONS))
+_MATH_RUN = re.compile(rf"(?:\b(?:{_FUNCTION_NAMES})(?=\()|[0-9\.\+\-\*\/\^\(\)\s])+")
+
+
 def _extract_math_expression(text: str) -> str:
-    match = re.findall(r"[0-9\.\+\-\*\/\^\(\)\s]+", text)
-    expressions = [item.strip() for item in match if item.strip()]
+    # Only runs with a digit count, so the lone "-" in "production-ready" is not an expression.
+    expressions = [run.strip() for run in _MATH_RUN.findall(text) if re.search(r"\d", run)]
     return max(expressions, key=len) if expressions else ""
 
 

@@ -1,16 +1,9 @@
 from __future__ import annotations
 
-import re
-
+from app.core.llm import _extract_math_expression
 from app.core.models import PlanStep, ToolSelection
 from app.core.runtime import AgentRuntime
 from app.graph.state import ResearchState, build_intermediate_step
-
-
-def _extract_math_expression(text: str) -> str:
-    matches = re.findall(r"[0-9\.\+\-\*\/\^\(\)\s]+", text)
-    expressions = [value.strip() for value in matches if value.strip()]
-    return max(expressions, key=len) if expressions else ""
 
 
 def _heuristic_selection(query: str, step: PlanStep) -> ToolSelection:
